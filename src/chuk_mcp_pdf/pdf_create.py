@@ -21,6 +21,45 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
+# Unicode -> Latin-1 safe text replacement
+# ---------------------------------------------------------------------------
+
+_UNICODE_REPLACEMENTS: dict[str, str] = {
+    "\u2018": "'",   # left single quotation mark
+    "\u2019": "'",   # right single quotation mark (smart apostrophe)
+    "\u201c": '"',   # left double quotation mark
+    "\u201d": '"',   # right double quotation mark
+    "\u2013": "-",   # en dash
+    "\u2014": "--",  # em dash
+    "\u2026": "...", # ellipsis
+    "\u2022": "*",   # bullet
+    "\u00a0": " ",   # non-breaking space
+    "\u2010": "-",   # hyphen
+    "\u2011": "-",   # non-breaking hyphen
+    "\u2012": "-",   # figure dash
+    "\u2032": "'",   # prime
+    "\u2033": '"',   # double prime
+    "\u201a": ",",   # single low-9 quotation mark
+    "\u201e": ",,",  # double low-9 quotation mark
+    "\u2039": "<",   # single left-pointing angle quotation
+    "\u203a": ">",   # single right-pointing angle quotation
+    "\ufeff": "",    # BOM / zero-width no-break space
+    "\u200b": "",    # zero-width space
+}
+
+_REPLACE_TABLE = str.maketrans(_UNICODE_REPLACEMENTS)
+
+
+def _sanitize_text(text: str) -> str:
+    """Replace common Unicode characters with Latin-1 safe equivalents.
+
+    This prevents FPDFUnicodeEncodingException when using built-in PDF fonts
+    (Helvetica, Times, Courier) which only support Latin-1 encoding.
+    """
+    return text.translate(_REPLACE_TABLE)
+
+
+# ---------------------------------------------------------------------------
 # StyledPDF -- FPDF subclass with headers, footers, and font loading
 # ---------------------------------------------------------------------------
 
@@ -164,6 +203,16 @@ def create_pdf_from_text(
     Returns:
         Raw PDF bytes.
     """
+    # Sanitize text for built-in fonts (Latin-1 only)
+    if not font_path:
+        content = _sanitize_text(content)
+        if title:
+            title = _sanitize_text(title)
+        if header_text:
+            header_text = _sanitize_text(header_text)
+        if footer_text:
+            footer_text = _sanitize_text(footer_text)
+
     pdf = _make_pdf(
         page_size=page_size,
         orientation=orientation,
@@ -338,6 +387,16 @@ def create_pdf_from_html(
     Returns:
         Raw PDF bytes.
     """
+    # Sanitize text for built-in fonts (Latin-1 only)
+    if not font_path:
+        html_content = _sanitize_text(html_content)
+        if title:
+            title = _sanitize_text(title)
+        if header_text:
+            header_text = _sanitize_text(header_text)
+        if footer_text:
+            footer_text = _sanitize_text(footer_text)
+
     # Try weasyprint first for full CSS support
     try:
         import weasyprint
@@ -418,6 +477,14 @@ async def create_pdf_from_images(
         Raw PDF bytes.
     """
     from .helpers import fetch_image_bytes
+
+    # Sanitize text for built-in fonts (Latin-1 only)
+    if title:
+        title = _sanitize_text(title)
+    if header_text:
+        header_text = _sanitize_text(header_text)
+    if footer_text:
+        footer_text = _sanitize_text(footer_text)
 
     pdf = _make_pdf(
         page_size=page_size,
